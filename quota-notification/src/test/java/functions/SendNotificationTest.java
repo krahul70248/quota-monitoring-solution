@@ -17,41 +17,33 @@ package functions;
 
 import static com.google.common.truth.Truth.assertThat;
 
-import com.google.common.testing.TestLogHandler;
-import functions.eventpojos.PubSubMessage;
-import java.util.logging.Logger;
-import org.junit.Before;
+import functions.eventpojos.Alert;
+import java.util.Collections;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
 
-@RunWith(JUnit4.class)
 public class SendNotificationTest {
-  private SendNotification sampleUnderTest;
-  private static final Logger logger = Logger.getLogger(SendNotification.class.getName());
-
-  private static final TestLogHandler LOG_HANDLER = new TestLogHandler();
-
-  @Before
-  public void setUp() {
-    sampleUnderTest = new SendNotification();
-    logger.addHandler(LOG_HANDLER);
-    LOG_HANDLER.clear();
+  @Test
+  public void formatsEmptyAlertList() {
+    String message = SendNotification.buildAlertMessage(Collections.emptyList(), null);
+    assertThat(message).contains("## 0 quota metric usages above threshold");
+    assertThat(message).contains("|ProjectId | Scope | Metric  | Consumption(%) |");
   }
 
   @Test
-  public void sendNotification_shouldSendEmail() {
-    PubSubMessage pubSubMessage = new PubSubMessage();
-    pubSubMessage.setEmailIds("anuradhabajpai@google.com");
-    pubSubMessage.setLimit("100");
-    pubSubMessage.setMetric("VPC");
-    pubSubMessage.setUsage("80");
-    pubSubMessage.setConsumption(80f);
-    /*pubSubMessage.setData(Base64.getEncoder().encodeToString(
-    "anuradha.bajpai@gmail.com,anuradhabajpai@google.com".getBytes(StandardCharsets.UTF_8)));*/
-    sampleUnderTest.accept(pubSubMessage, null);
+  public void formatsQuotaAlertWithoutCloudCredentials() {
+    Alert alert = new Alert();
+    alert.setProjectId("example-project");
+    alert.setRegion("global");
+    alert.setQuotaMetric("VPC");
+    alert.setCurrentConsumption(80f);
+    String message = SendNotification.buildAlertMessage(Collections.singletonList(alert), null);
+    assertThat(message).contains("## 1 quota metric usages above threshold");
+    assertThat(message).contains("|example-project|global|`VPC`|80.0|");
+  }
 
-    String logMessage = LOG_HANDLER.getStoredLogRecords().get(0).getMessage();
-    assertThat("anuradhabajpai@google.com").isEqualTo(logMessage);
+  @Test
+  public void includesAppCodeForAppSpecificAlert() {
+    String message = SendNotification.buildAlertMessage(Collections.emptyList(), "app-1");
+    assertThat(message).contains("|AppCode-app-1 | ProjectId | Scope |");
   }
 }
