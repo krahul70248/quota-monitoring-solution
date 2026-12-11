@@ -132,7 +132,7 @@ public class SendNotification implements BackgroundFunction<PubSubMessage> {
   /*
    * API to build Alert Message for list of Quota metrics
    * */
-  private static String buildAlertMessage(List<Alert> alerts, String appCode){
+  static String buildAlertMessage(List<Alert> alerts, String appCode){
     StringBuilder htmlBuilder = new StringBuilder();
     htmlBuilder.append("Quota metric usage alert details\n\n");
     htmlBuilder.append("## "+alerts.size()+" quota metric usages above threshold\n\n");

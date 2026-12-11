@@ -54,7 +54,6 @@ import com.google.monitoring.v3.UpdateNotificationChannelRequest;
 import com.google.protobuf.Duration;
 import functions.eventpojos.AppAlert;
 import java.io.BufferedReader;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import com.google.monitoring.v3.ProjectName;
 import java.nio.channels.Channels;
@@ -451,45 +450,21 @@ public class ConfigureAppAlertHelper {
    * */
   private static boolean isCSVParseSuccess(){
 
-    BufferedReader bufferedReader = null;
-    String row = "";
-    Set<String> appCodes = new HashSet<>();
-
     Storage storage = StorageOptions.getDefaultInstance().getService();
     String bucketName = StringUtils.substringBetween(CSV_SOURCE_URI, "//", "/");
     String fileName = StringUtils.substringAfterLast(CSV_SOURCE_URI, "/");
     Blob blob = storage.get(bucketName,fileName);
-    //If csv file is not found in the cloud storage bucket, return
-    if(blob == null){
-      logger.severe("CSV file not found - "+CSV_SOURCE_URI);
+    if (blob == null) {
+      logger.severe("CSV file not found - " + CSV_SOURCE_URI);
       return false;
     }
-    ReadChannel readChannel = blob.reader();
-    try {
-      bufferedReader = new BufferedReader(Channels.newReader(readChannel, "UTF-8"));
-      while ((row = bufferedReader.readLine()) != null) {
-        String[] cells = row.split(",");
-
-        //2. Check if each record contains projectId, emailId and appCode
-        if(StringUtils.isEmpty(cells[0]) || StringUtils.isEmpty(cells[1]) || StringUtils.isEmpty(cells[2])){
-          logger.severe("Found empty record in CSV. Can't load csv in BigQuery. Required project_id, email_id and app_code in each rows");
-          return false;
-        }
-
-        //3. Check that appCode is not duplicate
-        if(!appCodes.add(cells[2])) {
-          logger.severe("Found duplicate app code \""+cells[2]+"\" in CSV. Can't load csv in BigQuery. app_code should be unique for each row");
-          return false;
-        }
-      }
-    } catch (FileNotFoundException e) {
-      logger.severe("File not found - "+CSV_SOURCE_URI+e.getMessage());
-      return false;
+    try (ReadChannel readChannel = blob.reader();
+        BufferedReader reader = new BufferedReader(Channels.newReader(readChannel, "UTF-8"))) {
+      return AppAlertCsvValidator.isValid(reader);
     } catch (IOException e) {
-      logger.severe("Error parsing CSV file - "+CSV_SOURCE_URI+e.getMessage());
+      logger.severe("Error parsing CSV file - " + CSV_SOURCE_URI + e.getMessage());
       return false;
     }
-    return true;
   }
 
 
