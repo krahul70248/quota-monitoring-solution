@@ -5,6 +5,8 @@ on:
 name: release-please
 jobs:
   release-please:
+    # Upstream release credentials are intentionally unavailable in forks.
+    if: github.repository == 'google/quota-monitoring-solution'
     runs-on: ubuntu-latest
     steps:
       - uses: google-github-actions/release-please-action@v3
