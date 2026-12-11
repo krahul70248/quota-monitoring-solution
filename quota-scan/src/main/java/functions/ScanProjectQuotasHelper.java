@@ -233,10 +233,6 @@ public class ScanProjectQuotasHelper {
 
   private static List<ProjectQuota> getPerDayQuota(GCPProject gcpProject, Timestamp ts) {
     List<ProjectQuota> projectQuotas = new ArrayList<>();
-    HashMap<String, Long> values = new HashMap<>() {{
-      put("current", (long) 0);
-      put("max", (long) 0);
-    }};
 
     try (QueryServiceClient queryServiceClient = QueryServiceClient.create()) {
       // This needs to align to the day boundaries as closely as possible to that we get an
@@ -259,6 +255,10 @@ public class ScanProjectQuotasHelper {
       QueryTimeSeriesPagedResponse response = queryServiceClient.queryTimeSeries(request);
       HashMap<String, Integer> indexMap = buildIndexMap(response.getPage().getResponse().getTimeSeriesDescriptor());
       for (TimeSeriesData data : response.iterateAll()) {
+        // Each metric has its own current and maximum usage.
+        HashMap<String, Long> values = new HashMap<>();
+        values.put("current", 0L);
+        values.put("max", 0L);
         List<PointData> stuffs = data.getPointDataList();
 
         for (PointData pointData : stuffs) {
