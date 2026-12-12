@@ -48,6 +48,15 @@ public class AppAlertCsvValidatorTest {
     assertTrue(valid(HEADER + "p,e,app_code,url\n"));
   }
 
+  @Test public void validatesQuotedCsvFields() throws Exception {
+    assertTrue(valid(HEADER + "p,\"a@example.test,b@example.test\",app,url\n"));
+    assertTrue(valid(HEADER + "p,e,\"app,one\",url\np,e,\"app,two\",url\n"));
+    assertFalse(valid(HEADER + "p,e,\"app\",url\np,e,app,url\n"));
+    assertFalse(valid(HEADER + "p,e,\"\",url\n"));
+    assertFalse(valid(HEADER + "p,e,\"unterminated,url\n"));
+    assertFalse(valid(HEADER + "p,e,\"app\"suffix,url\n"));
+  }
+
   @Test public void rejectsDuplicateAppCodes() throws Exception {
     assertFalse(valid(HEADER + "p,e,app,url\nq,f,app,url\n"));
   }

@@ -18,7 +18,9 @@ package functions;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** Validates the required fields of the app alert CSV before loading it. */
@@ -33,15 +35,60 @@ final class AppAlertCsvValidator {
     Set<String> appCodes = new HashSet<>();
     String row;
     while ((row = reader.readLine()) != null) {
-      String[] cells = row.split(",", -1);
-      if (cells.length < 3
-          || cells[0].trim().isEmpty()
-          || cells[1].trim().isEmpty()
-          || cells[2].trim().isEmpty()
-          || !appCodes.add(cells[2])) {
+      List<String> cells = parseRow(row);
+      if (cells == null
+          || cells.size() < 3
+          || cells.get(0).trim().isEmpty()
+          || cells.get(1).trim().isEmpty()
+          || cells.get(2).trim().isEmpty()
+          || !appCodes.add(cells.get(2))) {
         return false;
       }
     }
     return true;
+  }
+
+  // Parse quoted fields and escaped quotes, matching the single-line CSV format.
+  // The BigQuery load does not enable quoted newlines.
+  private static List<String> parseRow(String row) {
+    List<String> cells = new ArrayList<>();
+    int i = 0;
+    while (true) {
+      StringBuilder cell = new StringBuilder();
+      if (i < row.length() && row.charAt(i) == '"') {
+        i++;
+        boolean closed = false;
+        while (i < row.length()) {
+          char ch = row.charAt(i++);
+          if (ch == '"') {
+            if (i < row.length() && row.charAt(i) == '"') {
+              cell.append('"');
+              i++;
+            } else {
+              closed = true;
+              break;
+            }
+          } else {
+            cell.append(ch);
+          }
+        }
+        if (!closed || (i < row.length() && row.charAt(i) != ',')) {
+          return null;
+        }
+      } else {
+        while (i < row.length() && row.charAt(i) != ',') {
+          char ch = row.charAt(i++);
+          if (ch == '"') {
+            return null;
+          }
+          cell.append(ch);
+        }
+      }
+      cells.add(cell.toString());
+      if (i == row.length()) {
+        return cells;
+      }
+      i++; // comma, including an empty trailing field
+    }
   }
 }
