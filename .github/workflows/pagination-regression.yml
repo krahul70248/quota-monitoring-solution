@@ -1,0 +1,62 @@
+name: List projects pagination regression
+on:
+  push:
+    branches: [test/list-project-pagination-regression]
+permissions:
+  contents: read
+jobs:
+  pagination:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+          cache-dependency-path: quota-scan/pom.xml
+      - name: Run regression against patched source
+        working-directory: quota-scan
+        run: mvn -B -ntp -Dtest=ListProjectsPaginationTest test
+      - name: Verify original loop fails on skipped tokens
+        working-directory: quota-scan
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import subprocess
+          path = Path("src/main/java/functions/ListProjects.java")
+          original = subprocess.check_output(["git", "show", "c0054476abcf4a09bd67899429087b3a4bbc65e2:quota-scan/src/main/java/functions/ListProjects.java"], text=True)
+          start = """    List<String> projectIds = new ArrayList<>();
+              // Instantiate Cloud Resource Manager Service and list projects.
+              CloudResourceManager.Projects.List request =
+                  createCloudResourceManagerService().projects().list();
+          """
+          # Use the same injection seam, preserving the original pagination loop.
+          seam = """    return getProjectIds(createCloudResourceManagerService().projects().list());
+            }
+
+            static List<String> getProjectIds(CloudResourceManager.Projects.List request) throws IOException {
+              List<String> projectIds = new ArrayList<>();
+          """
+          assert start in original
+          path.write_text(original.replace(start, seam, 1))
+          PY
+          rm -f target/surefire-reports/TEST-*ListProjectsPaginationTest*.xml
+          if mvn -B -ntp -Dtest=ListProjectsPaginationTest test; then
+            echo 'Expected the original pagination loop to fail'
+            exit 1
+          fi
+          python - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          reports = list(Path("target/surefire-reports").glob("TEST-*ListProjectsPaginationTest*.xml"))
+          assert reports, "No baseline test report; a build error is not a reproduced defect"
+          failures = {case.attrib["name"] for report in reports for case in ET.parse(report).findall("testcase")
+                      if case.find("failure") is not None or case.find("error") is not None}
+          expected = {"missingProjectListWithTokenAdvancesToNextPage", "emptyMiddlePageDoesNotLoseEarlierOrLaterProjects", "emptyTokenTerminates"}
+          assert failures == expected, failures
+          print("Confirmed original loop fails exactly these 3 cases:", sorted(failures))
+          PY
